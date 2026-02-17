@@ -1,0 +1,130 @@
+<!DOCTYPE html>
+<html lang="ja">
+<head>
+    <meta charset="UTF-8">
+    <meta name="viewport" content="width=device-width, initial-scale=1.0, maximum-scale=1.0, user-scalable=no">
+    <title>Smooth GPS Speedometer</title>
+    <style>
+        body { 
+            background: #1a1a1a; color: white; margin: 0; padding: 0;
+            display: flex; flex-direction: column; align-items: center; justify-content: center;
+            height: 100vh; width: 100vw; overflow: hidden; font-family: sans-serif;
+        }
+        canvas { display: block; }
+        #overlay {
+            position: absolute; bottom: 20px; text-align: center; width: 100%;
+            pointer-events: none; /* 下のボタン以外は触れないように */
+        }
+        button { 
+            padding: 12px 24px; font-size: 18px; pointer-events: auto;
+            background: #ff4444; color: white; border: none; border-radius: 30px;
+        }
+        .speed-val { font-size: 48px; font-weight: bold; margin: 0; }
+    </style>
+</head>
+<body>
+
+    <canvas id="gauge"></canvas>
+    
+    <div id="overlay">
+        <p class="speed-val"><span id="speed-num">0</span> <small>km/h</small></p>
+        <button id="startBtn">計測開始</button>
+        <p id="status" style="font-size: 12px; opacity: 0.6;">GPS許可が必要です</p>
+    </div>
+
+<script>
+const canvas = document.getElementById('gauge');
+const ctx = canvas.getContext('2d');
+const speedNum = document.getElementById('speed-num');
+const statusText = document.getElementById('status');
+const startBtn = document.getElementById('startBtn');
+
+let targetSpeed = 0;   // GPSからの生データ
+let displaySpeed = 0;  // 画面表示用の計算データ
+let width, height, cx, cy, radius;
+
+// 画面サイズに合わせてキャンバスをリサイズ
+function resize() {
+    width = window.innerWidth;
+    height = window.innerHeight;
+    canvas.width = width;
+    canvas.height = height;
+    cx = width / 2;
+    cy = height / 2;
+    // 画面の短い方の辺に合わせてメーターサイズを決定
+    radius = Math.min(width, height) * 0.4;
+}
+
+window.addEventListener('resize', resize);
+resize();
+
+function draw() {
+    // 1. 速度を少しずつ目標値に近づける（滑らか処理）
+    // 0.05を小さくするとより「重厚な針」になります
+    displaySpeed += (targetSpeed - displaySpeed) * 0.08;
+    speedNum.innerText = Math.round(displaySpeed);
+
+    // 2. 描画
+    ctx.clearRect(0, 0, width, height);
+
+    const startAngle = 0.75 * Math.PI;
+    const endAngle = 2.25 * Math.PI;
+    const maxSpeed = 180;
+
+    // メーターの弧
+    ctx.beginPath();
+    ctx.arc(cx, cy, radius, startAngle, endAngle);
+    ctx.strokeStyle = '#333';
+    ctx.lineWidth = radius * 0.1;
+    ctx.lineCap = 'round';
+    ctx.stroke();
+
+    // 針の角度
+    const currentAngle = startAngle + (Math.min(displaySpeed, maxSpeed) / maxSpeed) * (1.5 * Math.PI);
+
+    // 針
+    ctx.save();
+    ctx.translate(cx, cy);
+    ctx.rotate(currentAngle);
+    ctx.beginPath();
+    ctx.moveTo(-radius * 0.1, 0);
+    ctx.lineTo(radius * 0.9, 0);
+    ctx.strokeStyle = '#ff4444';
+    ctx.lineWidth = radius * 0.04;
+    ctx.lineCap = 'round';
+    ctx.stroke();
+    ctx.restore();
+
+    // 中心
+    ctx.beginPath();
+    ctx.arc(cx, cy, radius * 0.06, 0, 2 * Math.PI);
+    ctx.fillStyle = '#fff';
+    ctx.fill();
+
+    requestAnimationFrame(draw);
+}
+
+function startTracking() {
+    if (!navigator.geolocation) {
+        statusText.innerText = "GPS非対応";
+        return;
+    }
+
+    startBtn.style.display = 'none';
+    statusText.innerText = "GPS受信中...";
+
+    navigator.geolocation.watchPosition(
+        (pos) => {
+            targetSpeed = (pos.coords.speed || 0) * 3.6;
+            statusText.innerText = "計測中（精度: " + Math.round(pos.coords.accuracy) + "m）";
+        },
+        (err) => { statusText.innerText = "エラー: " + err.message; },
+        { enableHighAccuracy: true }
+    );
+}
+
+startBtn.addEventListener('click', startTracking);
+draw(); // アニメーションループ開始
+</script>
+</body>
+</html>
